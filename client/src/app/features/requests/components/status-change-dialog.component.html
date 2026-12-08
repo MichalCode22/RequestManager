@@ -1,0 +1,62 @@
+@if (request; as currentRequest) {
+  <div class="dialog-backdrop">
+    <section
+      class="dialog-card"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="status-dialog-title"
+      (keydown)="onClose($event)"
+    >
+      <div class="section-heading">
+        <div>
+          <p class="eyebrow">REQUEST #{{ currentRequest.id }}</p>
+          <h2 id="status-dialog-title">Change status</h2>
+        </div>
+        <button class="icon-button" aria-label="Close dialog" (click)="close.emit()">×</button>
+      </div>
+      <p class="dialog-request-title">{{ currentRequest.title }}</p>
+      <p class="subtle">
+        Current status: <strong>{{ currentRequest.status }}</strong>
+      </p>
+      @if (conflict) {
+        <div class="inline-error" role="alert">
+          <span
+            >Someone else changed this request. Reload the latest version before trying again.</span
+          >
+          <button
+            class="button button-small button-muted"
+            [disabled]="loading"
+            (click)="reload.emit()"
+          >
+            {{ loading ? 'Reloading…' : 'Reload' }}
+          </button>
+        </div>
+      } @else if (error) {
+        <p class="error-message" role="alert">{{ error }}</p>
+      }
+      @if (nextStatuses.length > 0) {
+        <label>
+          New status
+          <select [(ngModel)]="selectedStatus">
+            <option value="">Choose a status</option>
+            @for (status of nextStatuses; track status) {
+              <option [value]="status">{{ status }}</option>
+            }
+          </select>
+        </label>
+        <div class="dialog-actions">
+          <button class="button button-muted" (click)="close.emit()">Cancel</button>
+          <button
+            class="button button-primary"
+            [disabled]="!selectedStatus || loading"
+            (click)="submit()"
+          >
+            {{ loading ? 'Saving…' : 'Save status' }}
+          </button>
+        </div>
+      } @else {
+        <p class="subtle">This request has no allowed next status.</p>
+      }
+    </section>
+  </div>
+}

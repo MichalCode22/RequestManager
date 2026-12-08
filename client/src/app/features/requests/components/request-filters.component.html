@@ -1,0 +1,63 @@
+<section class="filter-panel" aria-label="Request filters">
+  <div class="filter-grid">
+    <label>
+      Search title or organization
+      <input
+        type="search"
+        [ngModel]="search"
+        (ngModelChange)="searchChange.emit($event)"
+        placeholder="At least 2 characters"
+      />
+    </label>
+    <label>
+      Status
+      <select [ngModel]="filters.status" (ngModelChange)="updateFilter('status', $event)">
+        <option value="">All statuses</option>
+        @for (status of statuses; track status) {
+          <option [value]="status">{{ status }}</option>
+        }
+      </select>
+    </label>
+    <label>
+      Priority
+      <select [ngModel]="filters.priority" (ngModelChange)="updateFilter('priority', $event)">
+        <option value="">All priorities</option>
+        @for (priority of priorities; track priority) {
+          <option [value]="priority">{{ priority }}</option>
+        }
+      </select>
+    </label>
+    <label>
+      Organization
+      <input
+        type="text"
+        [ngModel]="filters.organizationName"
+        (ngModelChange)="updateFilter('organizationName', $event)"
+      />
+    </label>
+    <label>
+      Assigned to
+      <input
+        type="text"
+        [ngModel]="filters.assignedTo"
+        (ngModelChange)="updateFilter('assignedTo', $event)"
+      />
+    </label>
+    <label>
+      Created from
+      <input
+        type="date"
+        [ngModel]="filters.createdFrom"
+        (ngModelChange)="updateFilter('createdFrom', $event)"
+      />
+    </label>
+    <label>
+      Created to
+      <input
+        type="date"
+        [ngModel]="filters.createdTo"
+        (ngModelChange)="updateFilter('createdTo', $event)"
+      />
+    </label>
+  </div>
+</section>

@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
@@ -13,6 +14,7 @@ using RequestManager.Application.Requests;
 using RequestManager.Domain;
 using RequestManager.Domain.Entities;
 using RequestManager.Infrastructure.Persistence;
+using RequestManager.Infrastructure.Seeding;
 using RequestManager.Infrastructure.Services;
 
 namespace IntegrationTests;
@@ -87,6 +89,13 @@ public sealed class SqlServerFixture : IAsyncLifetime
         scope.ServiceProvider.GetRequiredService<IStatsCache>().Invalidate();
     }
 
+    public async Task SeedLargeDatasetAsync()
+    {
+        await using var scope = _factory.Services.CreateAsyncScope();
+        await scope.ServiceProvider.GetRequiredService<DataSeeder>().SeedAsync(100_000, reset: true);
+        scope.ServiceProvider.GetRequiredService<IStatsCache>().Invalidate();
+    }
+
     public async Task<ServiceRequest[]> SeedAsync(params ServiceRequest[] requests)
     {
         await using var scope = _factory.Services.CreateAsyncScope();
@@ -155,6 +164,82 @@ public sealed class RequestsApiIntegrationTests(SqlServerFixture fixture)
         Assert.Equal(2, response.Page);
         Assert.Equal(1, response.PageSize);
         Assert.Equal(requests[1].Id, Assert.Single(response.Items).Id);
+    }
+
+    [Fact]
+    public async Task GetRequests_RemainsResponsiveAndHandlesSearchSortAndDeepPagingAtScale()
+    {
+        await fixture.SeedLargeDatasetAsync();
+
+        var timer = Stopwatch.StartNew();
+        using var defaultResponse = await fixture.Client.GetAsync("/api/requests");
+        timer.Stop();
+        Assert.Equal(HttpStatusCode.OK, defaultResponse.StatusCode);
+        Assert.True(timer.Elapsed < TimeSpan.FromSeconds(5), $"Unfiltered list took {timer.Elapsed}.");
+        var defaultList = await defaultResponse.Content.ReadFromJsonAsync<RequestListResponse>(JsonOptions);
+        Assert.NotNull(defaultList);
+        Assert.Equal(100_000, defaultList.TotalCount);
+
+        timer.Restart();
+        using var twoCharacterSearch = await fixture.Client.GetAsync("/api/requests?search=Se");
+        timer.Stop();
+        Assert.Equal(HttpStatusCode.OK, twoCharacterSearch.StatusCode);
+        Assert.True(timer.Elapsed < TimeSpan.FromSeconds(5), $"Two-character search took {timer.Elapsed}.");
+        var twoCharacterResults =
+            await twoCharacterSearch.Content.ReadFromJsonAsync<RequestListResponse>(JsonOptions);
+        Assert.NotNull(twoCharacterResults);
+        Assert.True(twoCharacterResults.TotalCount > 0);
+
+        using var longSearch = await fixture.Client.GetAsync(
+            "/api/requests?search=Set%20up%20an%20account%20for%20a%20new");
+        longSearch.EnsureSuccessStatusCode();
+        var longSearchResults = await longSearch.Content.ReadFromJsonAsync<RequestListResponse>(JsonOptions);
+        Assert.NotNull(longSearchResults);
+        Assert.True(longSearchResults.TotalCount > 0);
+
+        using var hebrewSearch = await fixture.Client.GetAsync("/api/requests?search=%D7%91%D7%A7%D7%A9%D7%94");
+        hebrewSearch.EnsureSuccessStatusCode();
+        var hebrewResults = await hebrewSearch.Content.ReadFromJsonAsync<RequestListResponse>(JsonOptions);
+        Assert.NotNull(hebrewResults);
+        Assert.Equal(0, hebrewResults.TotalCount);
+
+        foreach (var sortBy in new[] { "createdAt", "updatedAt", "priority" })
+        {
+            foreach (var sortDir in new[] { "asc", "desc" })
+            {
+                using var sortedResponse = await fixture.Client.GetAsync(
+                    $"/api/requests?status=New&organizationName=Organization&search=Set"
+                    + $"&sortBy={sortBy}&sortDir={sortDir}");
+                sortedResponse.EnsureSuccessStatusCode();
+                var sortedList =
+                    await sortedResponse.Content.ReadFromJsonAsync<RequestListResponse>(JsonOptions);
+                Assert.NotNull(sortedList);
+                for (var index = 1; index < sortedList.Items.Count; index++)
+                {
+                    var comparison = GetSortValue(sortedList.Items[index], sortBy)
+                        .CompareTo(GetSortValue(sortedList.Items[index - 1], sortBy));
+                    if (comparison == 0)
+                    {
+                        comparison = sortedList.Items[index].Id.CompareTo(sortedList.Items[index - 1].Id);
+                    }
+
+                    Assert.True(
+                        sortDir == "asc" ? comparison >= 0 : comparison <= 0,
+                        $"Items were not ordered by {sortBy} {sortDir}.");
+                }
+            }
+        }
+
+        using var deepPageResponse =
+            await fixture.Client.GetAsync("/api/requests?page=4000&pageSize=20");
+        deepPageResponse.EnsureSuccessStatusCode();
+        var deepPage = await deepPageResponse.Content.ReadFromJsonAsync<RequestListResponse>(JsonOptions);
+        Assert.NotNull(deepPage);
+        Assert.Equal(4000, deepPage.Page);
+        Assert.Equal(20, deepPage.Items.Count);
+
+        using var statsResponse = await fixture.Client.GetAsync("/api/requests/stats");
+        statsResponse.EnsureSuccessStatusCode();
     }
 
     [Theory]
@@ -254,6 +339,15 @@ public sealed class RequestsApiIntegrationTests(SqlServerFixture fixture)
 
     private static long GetStatusCount(RequestStatsResponse stats, RequestStatus status) =>
         stats.ByStatus.SingleOrDefault(item => item.Status == status)?.Count ?? 0;
+
+    private static IComparable GetSortValue(RequestResponse request, string sortBy) =>
+        sortBy switch
+        {
+            "createdAt" => request.CreatedAt,
+            "updatedAt" => request.UpdatedAt,
+            "priority" => request.Priority,
+            _ => throw new ArgumentOutOfRangeException(nameof(sortBy))
+        };
 
     private static ServiceRequest CreateRequest(
         string title,

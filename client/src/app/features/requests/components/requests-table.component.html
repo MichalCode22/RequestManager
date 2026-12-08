@@ -1,0 +1,78 @@
+<table>
+  <thead>
+    <tr>
+      <th class="select-column">
+        <input
+          type="checkbox"
+          aria-label="Select all requests on this page"
+          [checked]="isPageSelected()"
+          (change)="onPageCheckboxChange($event)"
+        />
+      </th>
+      <th>Title</th>
+      <th>Organization</th>
+      <th>Status</th>
+      <th>
+        Priority
+        <button class="sort-button" (click)="sortChange.emit('priority')">
+          Sort {{ sortIndicator('priority') }}
+        </button>
+      </th>
+      <th>Assigned to</th>
+      <th>
+        <button class="sort-button" (click)="sortChange.emit('createdAt')">
+          Created at {{ sortIndicator('createdAt') }}
+        </button>
+      </th>
+      <th>
+        <button class="sort-button" (click)="sortChange.emit('updatedAt')">
+          Updated at {{ sortIndicator('updatedAt') }}
+        </button>
+      </th>
+      <th>Actions</th>
+    </tr>
+  </thead>
+  <tbody>
+    @for (item of items; track item.id) {
+      <tr>
+        <td>
+          <input
+            type="checkbox"
+            [attr.aria-label]="'Select ' + item.title"
+            [checked]="selectedIds.has(item.id)"
+            (change)="onRowCheckboxChange(item.id, $event)"
+          />
+        </td>
+        <td class="request-title">{{ item.title }}</td>
+        <td>{{ item.organizationName }}</td>
+        <td>
+          <span class="status-pill" [class]="'status-pill status-' + item.status">{{
+            item.status
+          }}</span>
+        </td>
+        <td>{{ item.priority }}</td>
+        <td>{{ item.assignedTo || '—' }}</td>
+        <td>{{ item.createdAt | date: 'short' }}</td>
+        <td>{{ item.updatedAt | date: 'short' }}</td>
+        <td class="row-actions">
+          @if (canChangeStatus(item.status)) {
+            <button type="button" class="button button-small" (click)="statusClick.emit(item)">
+              Change status
+            </button>
+          }
+          <button
+            type="button"
+            class="button button-small button-muted"
+            (click)="historyClick.emit(item)"
+          >
+            History
+          </button>
+        </td>
+      </tr>
+    } @empty {
+      <tr>
+        <td colspan="9" class="table-empty">No requests on this page.</td>
+      </tr>
+    }
+  </tbody>
+</table>

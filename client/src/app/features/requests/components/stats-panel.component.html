@@ -1,0 +1,44 @@
+<section class="stats-panel">
+  <div class="section-heading">
+    <div>
+      <p class="eyebrow">OVERVIEW</p>
+      <h2>Request statistics</h2>
+    </div>
+    @if (loading) {
+      <span class="subtle">Updating…</span>
+    }
+  </div>
+  @if (error) {
+    <div class="inline-error" role="alert">
+      <span>{{ error }}</span>
+      <button class="button button-small button-muted" (click)="retry.emit()">Retry</button>
+    </div>
+  } @else if (stats) {
+    <div class="stats-groups">
+      <div>
+        <h3>By status</h3>
+        <div class="stat-list">
+          @for (item of stats.byStatus; track item.status) {
+            <div class="stat-item">
+              <span>{{ item.status }}</span
+              ><strong>{{ item.count | number }}</strong>
+            </div>
+          }
+        </div>
+      </div>
+      <div>
+        <h3>By priority</h3>
+        <div class="stat-list">
+          @for (item of stats.byPriority; track item.priority) {
+            <div class="stat-item">
+              <span>{{ item.priority }}</span
+              ><strong>{{ item.count | number }}</strong>
+            </div>
+          }
+        </div>
+      </div>
+    </div>
+  } @else if (loading) {
+    <p class="subtle">Loading statistics…</p>
+  }
+</section>

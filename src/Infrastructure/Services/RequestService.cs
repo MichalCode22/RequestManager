@@ -74,12 +74,45 @@ public sealed class RequestService(AppDbContext dbContext, IStatsCache statsCach
         if (!string.IsNullOrWhiteSpace(query.Search))
         {
             requests = requests.Where(request =>
-                request.Title.Contains(query.Search)
-                || request.OrganizationName.Contains(query.Search));
+                request.Title.StartsWith(query.Search)
+                || request.OrganizationName.StartsWith(query.Search));
         }
 
         var totalCount = await requests.LongCountAsync(cancellationToken);
 
+        var orderedRequests = OrderRequests(requests, query);
+
+        var offset = ((long)query.Page - 1) * query.PageSize;
+        IReadOnlyList<RequestResponse> items = offset > int.MaxValue
+            ? Array.Empty<RequestResponse>()
+            : await OrderRequests(
+                    dbContext.ServiceRequests
+                        .AsNoTracking()
+                        .Where(request => orderedRequests
+                            .Select(orderedRequest => orderedRequest.Id)
+                            .Skip((int)offset)
+                            .Take(query.PageSize)
+                            .Contains(request.Id)),
+                    query)
+                .Select(request => new RequestResponse(
+                    request.Id,
+                    request.Title,
+                    request.OrganizationName,
+                    request.Status,
+                    request.Priority,
+                    request.AssignedTo,
+                    request.CreatedAt,
+                    request.UpdatedAt,
+                    request.RowVersion))
+                .ToListAsync(cancellationToken);
+
+        return new RequestListResponse(items, query.Page, query.PageSize, totalCount);
+    }
+
+    private static IOrderedQueryable<Domain.Entities.ServiceRequest> OrderRequests(
+        IQueryable<Domain.Entities.ServiceRequest> requests,
+        RequestSearchQuery query)
+    {
         IOrderedQueryable<Domain.Entities.ServiceRequest> orderedRequests = query.SortBy switch
         {
             RequestSortField.CreatedAt => query.SortAscending
@@ -94,26 +127,9 @@ public sealed class RequestService(AppDbContext dbContext, IStatsCache statsCach
             _ => throw new ArgumentOutOfRangeException(nameof(query.SortBy))
         };
 
-        var offset = ((long)query.Page - 1) * query.PageSize;
-        IReadOnlyList<RequestResponse> items = offset > int.MaxValue
-            ? Array.Empty<RequestResponse>()
-            : await orderedRequests
-                .ThenBy(request => request.Id)
-                .Skip((int)offset)
-                .Take(query.PageSize)
-                .Select(request => new RequestResponse(
-                    request.Id,
-                    request.Title,
-                    request.OrganizationName,
-                    request.Status,
-                    request.Priority,
-                    request.AssignedTo,
-                    request.CreatedAt,
-                    request.UpdatedAt,
-                    request.RowVersion))
-                .ToListAsync(cancellationToken);
-
-        return new RequestListResponse(items, query.Page, query.PageSize, totalCount);
+        return query.SortAscending
+            ? orderedRequests.ThenBy(request => request.Id)
+            : orderedRequests.ThenByDescending(request => request.Id);
     }
 
     public Task<RequestResponse?> GetByIdAsync(int id, CancellationToken cancellationToken) =>

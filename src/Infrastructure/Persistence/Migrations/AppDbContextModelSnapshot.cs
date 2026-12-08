@@ -66,15 +66,20 @@ namespace RequestManager.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("AssignedTo");
 
-                    b.HasIndex("CreatedAt");
-
                     b.HasIndex("OrganizationName");
 
                     b.HasIndex("Priority");
 
                     b.HasIndex("Status");
 
+                    b.HasIndex("Title");
+
                     b.HasIndex("UpdatedAt");
+
+                    b.HasIndex("CreatedAt", "Id")
+                        .IsDescending();
+
+                    SqlServerIndexBuilderExtensions.IncludeProperties(b.HasIndex("CreatedAt", "Id"), new[] { "Title", "OrganizationName" });
 
                     b.ToTable("ServiceRequests");
                 });

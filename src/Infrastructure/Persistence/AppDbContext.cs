@@ -36,7 +36,14 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
                 .HasColumnType("datetime2");
             entity.Property(request => request.RowVersion).IsRowVersion();
 
-            entity.HasIndex(request => request.CreatedAt);
+            entity.HasIndex(request => request.Title);
+            entity.HasIndex(request => new { request.CreatedAt, request.Id })
+                .IsDescending(true, true)
+                .IncludeProperties(request => new
+                {
+                    request.Title,
+                    request.OrganizationName
+                });
             entity.HasIndex(request => request.UpdatedAt);
             entity.HasIndex(request => request.Priority);
             entity.HasIndex(request => request.Status);

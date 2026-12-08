@@ -1,0 +1,25 @@
+<nav class="pagination" aria-label="Request pages">
+  <span>Showing {{ firstItem }}–{{ lastItem }} of {{ totalCount }}</span>
+  <div class="pagination-controls">
+    <label>
+      Page size
+      <select [ngModel]="pageSize" (ngModelChange)="pageSizeChange.emit(+$event)">
+        <option [ngValue]="10">10</option>
+        <option [ngValue]="20">20</option>
+        <option [ngValue]="50">50</option>
+        <option [ngValue]="100">100</option>
+      </select>
+    </label>
+    <button class="button button-muted" [disabled]="page <= 1" (click)="pageChange.emit(page - 1)">
+      Previous
+    </button>
+    <span>Page {{ page }} of {{ pageCount }}</span>
+    <button
+      class="button button-muted"
+      [disabled]="page >= pageCount"
+      (click)="pageChange.emit(page + 1)"
+    >
+      Next
+    </button>
+  </div>
+</nav>

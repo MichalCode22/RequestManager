@@ -1,0 +1,155 @@
+<main class="page-shell">
+  <header class="page-header">
+    <div>
+      <p class="eyebrow">SERVICE DESK</p>
+      <h1>Request manager</h1>
+      <p class="page-description">Track, triage, and update incoming service requests.</p>
+    </div>
+    <label class="user-field">
+      Acting as
+      <input
+        type="text"
+        [ngModel]="userName"
+        (ngModelChange)="saveUserName($event)"
+        aria-label="User name for status changes"
+      />
+    </label>
+  </header>
+
+  @let statsState = statsState$ | async;
+  <app-stats-panel
+    [stats]="statsState?.data ?? null"
+    [loading]="statsState?.loading ?? false"
+    [error]="statsState?.error ?? null"
+    (retry)="refreshStats()"
+  />
+
+  <section class="requests-section">
+    <div class="section-heading requests-heading">
+      <div>
+        <p class="eyebrow">WORK QUEUE</p>
+        <h2>Requests</h2>
+      </div>
+      @let listState = requestState$ | async;
+      <span class="result-count">{{ listState?.data?.totalCount ?? 0 | number }} requests</span>
+    </div>
+
+    <app-request-filters
+      [filters]="filters"
+      [search]="searchText"
+      (filtersChange)="onFiltersChange($event)"
+      (searchChange)="onSearchChange($event)"
+    />
+
+    @let bulkState = bulkOperationState$ | async;
+    @if (selectedIds.size > 0) {
+      <section class="bulk-toolbar" aria-label="Bulk status update">
+        <span
+          ><strong>{{ selectedIds.size }}</strong> selected on this page</span
+        >
+        <label>
+          Set status
+          <select [(ngModel)]="bulkStatus">
+            <option value="">Choose a status</option>
+            @for (status of statuses; track status) {
+              <option [value]="status">{{ status }}</option>
+            }
+          </select>
+        </label>
+        <button
+          class="button button-primary"
+          [disabled]="!bulkStatus || bulkState?.loading"
+          (click)="applyBulkUpdate()"
+        >
+          {{ bulkState?.loading ? 'Applying…' : 'Apply to selected' }}
+        </button>
+      </section>
+    }
+    @if (bulkState?.error) {
+      <p class="error-message" role="alert">{{ bulkState?.error }}</p>
+    }
+    @if (bulkState?.result; as result) {
+      <section class="bulk-summary" aria-live="polite">
+        <strong
+          >Bulk update complete: {{ result.succeeded }} updated, {{ result.failed }} failed.</strong
+        >
+        <ul>
+          @for (outcome of result.outcomes; track outcome.id) {
+            <li>Request #{{ outcome.id }} — {{ outcome.outcome }}</li>
+          }
+        </ul>
+      </section>
+    }
+
+    @let current = requestState$ | async;
+    @if (current?.error) {
+      <div class="error-banner" role="alert">
+        <span>{{ current?.error }}</span>
+        <button class="button button-small button-muted" (click)="retryRequests()">Retry</button>
+      </div>
+    }
+
+    @if (current?.data?.items?.length || current?.loading) {
+      <div class="table-frame">
+        <app-requests-table
+          [items]="current?.data?.items ?? []"
+          [selectedIds]="selectedIds"
+          [sortBy]="(currentQuery$ | async)?.sortBy ?? 'createdAt'"
+          [sortDir]="(currentQuery$ | async)?.sortDir ?? 'desc'"
+          (sortChange)="changeSort($event)"
+          (statusClick)="openStatusDialog($event)"
+          (historyClick)="openHistory($event)"
+          (selectionChange)="onSelectionChange($event)"
+        />
+        @if (current?.loading) {
+          <div class="loading-overlay" role="status" aria-live="polite">
+            <span class="spinner"></span>
+            <span>Loading requests…</span>
+          </div>
+        }
+      </div>
+      <app-pagination
+        [page]="current?.data?.page ?? 1"
+        [pageSize]="current?.data?.pageSize ?? 20"
+        [totalCount]="current?.data?.totalCount ?? 0"
+        (pageChange)="changePage($event)"
+        (pageSizeChange)="changePageSize($event)"
+      />
+    } @else if (current?.error) {
+      <div class="empty-state">
+        <p>Requests could not be loaded.</p>
+      </div>
+    } @else if (!current?.loading) {
+      <div class="empty-state">
+        <span class="empty-icon" aria-hidden="true">⌕</span>
+        <h3>No results</h3>
+        <p>Try adjusting your filters or search terms.</p>
+        <button class="button button-primary" (click)="clearFilters()">Clear filters</button>
+      </div>
+    }
+  </section>
+
+  @let statusState = statusOperationState$ | async;
+  @let reloadState = conflictReloadState$ | async;
+  <app-status-change-dialog
+    [request]="selectedStatusRequest"
+    [loading]="isStatusLoading(statusState, reloadState)"
+    [error]="statusError(statusState, reloadState)"
+    [conflict]="statusConflict(statusState)"
+    (close)="selectedStatusRequest = null"
+    (save)="submitStatus($event)"
+    (reload)="reloadConflict()"
+  />
+
+  @let historyState = historyState$ | async;
+  @if (selectedHistoryRequest) {
+    <app-history-panel
+      [requestTitle]="selectedHistoryRequest.title"
+      [items]="historyState?.data ?? []"
+      [loading]="historyState?.loading ?? false"
+      [error]="historyState?.error ?? null"
+      (close)="closeHistory()"
+      (retry)="retryHistory()"
+    />
+  }
+</main>

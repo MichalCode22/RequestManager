@@ -1,8 +1,10 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using RequestManager.Application.Requests;
 using RequestManager.Infrastructure.Persistence;
 using RequestManager.Infrastructure.Seeding;
+using RequestManager.Infrastructure.Services;
 
 namespace RequestManager.Infrastructure;
 
@@ -17,6 +19,7 @@ public static class DependencyInjection
 
         services.AddDbContext<AppDbContext>(options => options.UseSqlServer(connectionString));
         services.AddScoped<DataSeeder>();
+        services.AddScoped<IRequestService, RequestService>();
         return services;
     }
 }

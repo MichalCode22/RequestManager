@@ -4,3 +4,23 @@ GET {{RequestManager.Api_HostAddress}}/weatherforecast/
 Accept: application/json
 
 ###
+
+GET {{RequestManager.Api_HostAddress}}/api/requests?page=1&pageSize=20&sortBy=createdAt&sortDir=desc
+Accept: application/json
+
+###
+
+GET {{RequestManager.Api_HostAddress}}/api/requests?status=InProgress&priority=High&organizationName=Organization&assignedTo=Agent%2001&createdFrom=2026-01-01&createdTo=2026-12-31&search=account
+Accept: application/json
+
+###
+
+GET {{RequestManager.Api_HostAddress}}/api/requests/1
+Accept: application/json
+
+###
+
+GET {{RequestManager.Api_HostAddress}}/api/requests/2147483647
+Accept: application/json
+
+###

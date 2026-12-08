@@ -24,3 +24,39 @@ GET {{RequestManager.Api_HostAddress}}/api/requests/2147483647
 Accept: application/json
 
 ###
+
+PATCH {{RequestManager.Api_HostAddress}}/api/requests/1/status
+Content-Type: application/json
+X-User-Name: developer
+
+{
+  "newStatus": "InProgress",
+  "rowVersion": "AQIDBA=="
+}
+
+###
+
+GET {{RequestManager.Api_HostAddress}}/api/requests/1/history
+Accept: application/json
+
+###
+
+POST {{RequestManager.Api_HostAddress}}/api/requests/bulk-status
+Content-Type: application/json
+X-User-Name: developer
+
+{
+  "newStatus": "InProgress",
+  "items": [
+    {
+      "id": 1,
+      "rowVersion": "AQIDBA=="
+    },
+    {
+      "id": 2,
+      "rowVersion": "BQYHCA=="
+    }
+  ]
+}
+
+###

@@ -1,5 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using RequestManager.Application.Requests;
+using RequestManager.Domain;
+using RequestManager.Domain.Entities;
 using RequestManager.Infrastructure.Persistence;
 
 namespace RequestManager.Infrastructure.Services;
@@ -81,7 +83,8 @@ public sealed class RequestService(AppDbContext dbContext) : IRequestService
                     request.Priority,
                     request.AssignedTo,
                     request.CreatedAt,
-                    request.UpdatedAt))
+                    request.UpdatedAt,
+                    request.RowVersion))
                 .ToListAsync(cancellationToken);
 
         return new RequestListResponse(items, query.Page, query.PageSize, totalCount);
@@ -99,6 +102,122 @@ public sealed class RequestService(AppDbContext dbContext) : IRequestService
                 request.Priority,
                 request.AssignedTo,
                 request.CreatedAt,
-                request.UpdatedAt))
+                request.UpdatedAt,
+                request.RowVersion))
             .SingleOrDefaultAsync(cancellationToken);
+
+    public async Task<IReadOnlyList<StatusHistoryResponse>?> GetHistoryAsync(
+        int id,
+        CancellationToken cancellationToken)
+    {
+        var exists = await dbContext.ServiceRequests
+            .AnyAsync(request => request.Id == id, cancellationToken);
+
+        if (!exists)
+        {
+            return null;
+        }
+
+        return await dbContext.StatusHistories
+            .AsNoTracking()
+            .Where(history => history.RequestId == id)
+            .OrderByDescending(history => history.ChangedAt)
+            .ThenByDescending(history => history.Id)
+            .Select(history => new StatusHistoryResponse(
+                history.Id,
+                history.RequestId,
+                history.PreviousStatus,
+                history.NewStatus,
+                history.ChangedAt,
+                history.ChangedBy))
+            .ToListAsync(cancellationToken);
+    }
+
+    public Task<RequestStatusUpdateOutcome> UpdateStatusAsync(
+        int id,
+        RequestStatus newStatus,
+        byte[] rowVersion,
+        string changedBy,
+        CancellationToken cancellationToken) =>
+        UpdateSingleStatusAsync(id, newStatus, rowVersion, changedBy, cancellationToken);
+
+    public async Task<BulkStatusUpdateResponse> UpdateStatusesAsync(
+        RequestStatus newStatus,
+        IReadOnlyList<BulkStatusUpdateItem> items,
+        string changedBy,
+        CancellationToken cancellationToken)
+    {
+        var outcomes = new List<BulkStatusUpdateResult>(items.Count);
+        foreach (var item in items)
+        {
+            try
+            {
+                var outcome = await UpdateSingleStatusAsync(
+                    item.Id,
+                    newStatus,
+                    item.RowVersion!,
+                    changedBy,
+                    cancellationToken);
+                outcomes.Add(new BulkStatusUpdateResult(item.Id, outcome));
+            }
+            finally
+            {
+                dbContext.ChangeTracker.Clear();
+            }
+        }
+
+        var succeeded = outcomes.Count(result => result.Outcome == RequestStatusUpdateOutcome.Updated);
+        return new BulkStatusUpdateResponse(succeeded, outcomes.Count - succeeded, outcomes);
+    }
+
+    private async Task<RequestStatusUpdateOutcome> UpdateSingleStatusAsync(
+        int id,
+        RequestStatus newStatus,
+        byte[] rowVersion,
+        string changedBy,
+        CancellationToken cancellationToken)
+    {
+        var request = await dbContext.ServiceRequests
+            .SingleOrDefaultAsync(entity => entity.Id == id, cancellationToken);
+
+        if (request is null)
+        {
+            return RequestStatusUpdateOutcome.NotFound;
+        }
+
+        if (!request.RowVersion.SequenceEqual(rowVersion))
+        {
+            return RequestStatusUpdateOutcome.Conflict;
+        }
+
+        if (!request.CanTransitionTo(newStatus))
+        {
+            return RequestStatusUpdateOutcome.InvalidTransition;
+        }
+
+        var previousStatus = request.Status;
+        var changedAt = DateTime.UtcNow;
+        request.Status = newStatus;
+        request.UpdatedAt = changedAt;
+        dbContext.Entry(request).Property(entity => entity.RowVersion).OriginalValue = rowVersion;
+        dbContext.StatusHistories.Add(new StatusHistory
+        {
+            RequestId = request.Id,
+            PreviousStatus = previousStatus,
+            NewStatus = newStatus,
+            ChangedAt = changedAt,
+            ChangedBy = changedBy
+        });
+
+        try
+        {
+            await dbContext.SaveChangesAsync(cancellationToken);
+            return RequestStatusUpdateOutcome.Updated;
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            dbContext.ChangeTracker.Clear();
+            return RequestStatusUpdateOutcome.Conflict;
+        }
+    }
 }

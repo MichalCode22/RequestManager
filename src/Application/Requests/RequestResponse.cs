@@ -11,4 +11,5 @@ public sealed record RequestResponse(
     RequestPriority Priority,
     string? AssignedTo,
     DateTime CreatedAt,
-    DateTime UpdatedAt);
+    DateTime UpdatedAt,
+    byte[] RowVersion);

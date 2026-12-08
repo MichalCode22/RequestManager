@@ -16,6 +16,11 @@ builder.Services.AddControllers()
             new JsonStringEnumConverter(allowIntegerValues: false)));
 builder.Services.AddProblemDetails();
 builder.Services.AddExceptionHandler<ApiExceptionHandler>();
+builder.Services.AddCors(options =>
+    options.AddPolicy("DevelopmentAngularClient", policy =>
+        policy.WithOrigins("http://localhost:4200")
+            .WithMethods("GET", "POST", "PATCH")
+            .WithHeaders("Content-Type", "X-User-Name")));
 // Learn more about configuring OpenAPI at https://aka.ms/aspnet/openapi
 builder.Services.AddOpenApi();
 
@@ -36,6 +41,7 @@ app.UseStatusCodePages();
 
 if (app.Environment.IsDevelopment())
 {
+    app.UseCors("DevelopmentAngularClient");
     app.MapOpenApi();
 }
 
@@ -43,6 +49,7 @@ app.UseHttpsRedirection();
 
 app.UseAuthorization();
 
+app.MapGet("/health", () => Results.Ok(new { status = "Healthy" }));
 app.MapControllers();
 
 app.Run();
@@ -80,3 +87,5 @@ static (int Count, bool Reset) ParseSeedArguments(string[] arguments)
 
     return (count, reset);
 }
+
+public partial class Program { }

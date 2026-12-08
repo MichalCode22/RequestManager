@@ -121,7 +121,7 @@ public sealed class RequestsController(IRequestService requestService) : Control
     }
 
     [HttpPatch("{id:int}/status")]
-    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
@@ -157,7 +157,7 @@ public sealed class RequestsController(IRequestService requestService) : Control
 
         return outcome switch
         {
-            RequestStatusUpdateOutcome.Updated => NoContent(),
+            RequestStatusUpdateOutcome.Updated => Ok(),
             RequestStatusUpdateOutcome.NotFound => StatusProblem(
                 StatusCodes.Status404NotFound,
                 "Request not found.",

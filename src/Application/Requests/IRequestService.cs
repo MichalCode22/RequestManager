@@ -4,6 +4,8 @@ namespace RequestManager.Application.Requests;
 
 public interface IRequestService
 {
+    Task<RequestStatsResponse> GetStatsAsync(CancellationToken cancellationToken);
+
     Task<RequestListResponse> GetAllAsync(
         RequestSearchQuery query,
         CancellationToken cancellationToken);

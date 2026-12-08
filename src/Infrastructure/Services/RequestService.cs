@@ -6,8 +6,34 @@ using RequestManager.Infrastructure.Persistence;
 
 namespace RequestManager.Infrastructure.Services;
 
-public sealed class RequestService(AppDbContext dbContext) : IRequestService
+public sealed class RequestService(AppDbContext dbContext, IStatsCache statsCache) : IRequestService
 {
+    public async Task<RequestStatsResponse> GetStatsAsync(CancellationToken cancellationToken)
+    {
+        if (statsCache.TryGet(out var cachedStats) && cachedStats is not null)
+        {
+            return cachedStats;
+        }
+
+        var byStatus = await dbContext.ServiceRequests
+            .AsNoTracking()
+            .GroupBy(request => request.Status)
+            .OrderBy(group => group.Key)
+            .Select(group => new RequestStatusCount(group.Key, group.LongCount()))
+            .ToListAsync(cancellationToken);
+
+        var byPriority = await dbContext.ServiceRequests
+            .AsNoTracking()
+            .GroupBy(request => request.Priority)
+            .OrderBy(group => group.Key)
+            .Select(group => new RequestPriorityCount(group.Key, group.LongCount()))
+            .ToListAsync(cancellationToken);
+
+        var stats = new RequestStatsResponse(byStatus, byPriority);
+        statsCache.Set(stats);
+        return stats;
+    }
+
     public async Task<RequestListResponse> GetAllAsync(
         RequestSearchQuery query,
         CancellationToken cancellationToken)
@@ -133,13 +159,27 @@ public sealed class RequestService(AppDbContext dbContext) : IRequestService
             .ToListAsync(cancellationToken);
     }
 
-    public Task<RequestStatusUpdateOutcome> UpdateStatusAsync(
+    public async Task<RequestStatusUpdateOutcome> UpdateStatusAsync(
         int id,
         RequestStatus newStatus,
         byte[] rowVersion,
         string changedBy,
-        CancellationToken cancellationToken) =>
-        UpdateSingleStatusAsync(id, newStatus, rowVersion, changedBy, cancellationToken);
+        CancellationToken cancellationToken)
+    {
+        var outcome = await UpdateSingleStatusAsync(
+            id,
+            newStatus,
+            rowVersion,
+            changedBy,
+            cancellationToken);
+
+        if (outcome == RequestStatusUpdateOutcome.Updated)
+        {
+            statsCache.Invalidate();
+        }
+
+        return outcome;
+    }
 
     public async Task<BulkStatusUpdateResponse> UpdateStatusesAsync(
         RequestStatus newStatus,
@@ -148,26 +188,33 @@ public sealed class RequestService(AppDbContext dbContext) : IRequestService
         CancellationToken cancellationToken)
     {
         var outcomes = new List<BulkStatusUpdateResult>(items.Count);
-        foreach (var item in items)
+        try
         {
-            try
+            foreach (var item in items)
             {
-                var outcome = await UpdateSingleStatusAsync(
-                    item.Id,
-                    newStatus,
-                    item.RowVersion!,
-                    changedBy,
-                    cancellationToken);
-                outcomes.Add(new BulkStatusUpdateResult(item.Id, outcome));
+                try
+                {
+                    var outcome = await UpdateSingleStatusAsync(
+                        item.Id,
+                        newStatus,
+                        item.RowVersion!,
+                        changedBy,
+                        cancellationToken);
+                    outcomes.Add(new BulkStatusUpdateResult(item.Id, outcome));
+                }
+                finally
+                {
+                    dbContext.ChangeTracker.Clear();
+                }
             }
-            finally
-            {
-                dbContext.ChangeTracker.Clear();
-            }
-        }
 
-        var succeeded = outcomes.Count(result => result.Outcome == RequestStatusUpdateOutcome.Updated);
-        return new BulkStatusUpdateResponse(succeeded, outcomes.Count - succeeded, outcomes);
+            var succeeded = outcomes.Count(result => result.Outcome == RequestStatusUpdateOutcome.Updated);
+            return new BulkStatusUpdateResponse(succeeded, outcomes.Count - succeeded, outcomes);
+        }
+        finally
+        {
+            statsCache.Invalidate();
+        }
     }
 
     private async Task<RequestStatusUpdateOutcome> UpdateSingleStatusAsync(

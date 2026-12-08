@@ -8,6 +8,14 @@ namespace RequestManager.Api.Controllers;
 [Route("api/requests")]
 public sealed class RequestsController(IRequestService requestService) : ControllerBase
 {
+    [HttpGet("stats")]
+    [ProducesResponseType<RequestStatsResponse>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<RequestStatsResponse>> GetStats(
+        CancellationToken cancellationToken)
+    {
+        return Ok(await requestService.GetStatsAsync(cancellationToken));
+    }
+
     [HttpGet]
     [ProducesResponseType<RequestListResponse>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]

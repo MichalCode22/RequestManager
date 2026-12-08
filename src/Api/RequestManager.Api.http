@@ -5,6 +5,11 @@ Accept: application/json
 
 ###
 
+GET {{RequestManager.Api_HostAddress}}/api/requests/stats
+Accept: application/json
+
+###
+
 GET {{RequestManager.Api_HostAddress}}/api/requests?page=1&pageSize=20&sortBy=createdAt&sortDir=desc
 Accept: application/json
 

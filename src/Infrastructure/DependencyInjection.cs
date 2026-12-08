@@ -18,7 +18,9 @@ public static class DependencyInjection
             ?? throw new InvalidOperationException("Connection string 'Default' is not configured.");
 
         services.AddDbContext<AppDbContext>(options => options.UseSqlServer(connectionString));
+        services.AddMemoryCache();
         services.AddScoped<DataSeeder>();
+        services.AddSingleton<IStatsCache, MemoryStatsCache>();
         services.AddScoped<IRequestService, RequestService>();
         return services;
     }

@@ -1,6 +1,9 @@
+using System.Globalization;
 using RequestManager.Infrastructure;
+using RequestManager.Infrastructure.Seeding;
 
-var builder = WebApplication.CreateBuilder(args);
+var isSeedCommand = args.Length > 0 && string.Equals(args[0], "seed", StringComparison.OrdinalIgnoreCase);
+var builder = WebApplication.CreateBuilder(isSeedCommand ? Array.Empty<string>() : args);
 
 // Add services to the container.
 
@@ -10,6 +13,15 @@ builder.Services.AddControllers();
 builder.Services.AddOpenApi();
 
 var app = builder.Build();
+
+if (isSeedCommand)
+{
+    var (count, reset) = ParseSeedArguments(args);
+    await using var scope = app.Services.CreateAsyncScope();
+    var seeder = scope.ServiceProvider.GetRequiredService<DataSeeder>();
+    await seeder.SeedAsync(count, reset, app.Lifetime.ApplicationStopping);
+    return;
+}
 
 // Configure the HTTP request pipeline.
 if (app.Environment.IsDevelopment())
@@ -24,3 +36,37 @@ app.UseAuthorization();
 app.MapControllers();
 
 app.Run();
+
+static (int Count, bool Reset) ParseSeedArguments(string[] arguments)
+{
+    const int defaultCount = 100_000;
+    var count = defaultCount;
+    var reset = false;
+
+    for (var index = 1; index < arguments.Length; index++)
+    {
+        switch (arguments[index])
+        {
+            case "--count":
+                if (++index >= arguments.Length
+                    || !int.TryParse(
+                        arguments[index],
+                        NumberStyles.None,
+                        CultureInfo.InvariantCulture,
+                        out count)
+                    || count <= 0)
+                {
+                    throw new ArgumentException("--count must be followed by a positive integer.");
+                }
+
+                break;
+            case "--reset":
+                reset = true;
+                break;
+            default:
+                throw new ArgumentException($"Unknown seed option '{arguments[index]}'.");
+        }
+    }
+
+    return (count, reset);
+}
